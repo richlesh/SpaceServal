@@ -729,6 +729,36 @@ fn open_volume_window(ctrl: &Rc<RefCell<Controller>>, main: &MainWindow, mount_p
         }
     });
 
+    // Ctrl/Cmd+A: select every selectable row (those with a non-empty path;
+    // the synthetic "Other" grouping row is skipped). The anchor moves to the
+    // last selected row so a subsequent Shift-click extends from there.
+    win.on_select_all({
+        let state = state.clone();
+        let handle = win.as_weak();
+        move || {
+            if let Some(w) = handle.upgrade() {
+                let wedges = w.get_wedges();
+                let count = wedges.row_count();
+                let mut s = state.borrow_mut();
+                let mut mask = vec![false; count];
+                let mut last = None;
+                for i in 0..count {
+                    let selectable = wedges
+                        .row_data(i)
+                        .map(|row| !row.path.is_empty())
+                        .unwrap_or(false);
+                    if selectable {
+                        mask[i] = true;
+                        last = Some(i);
+                    }
+                }
+                s.selected = mask;
+                s.anchor = last;
+                push_selection(&w, &s.selected);
+            }
+        }
+    });
+
     // Selection from the pie: map the clicked angle to a wedge and apply the
     // same selection logic as `on_select`. Wedges with an empty path (the
     // synthetic "Other" grouping) are not selectable.
@@ -848,10 +878,12 @@ fn open_volume_window(ctrl: &Rc<RefCell<Controller>>, main: &MainWindow, mount_p
         }
     });
 
-    // Confirmed: permanently delete each selected entry (no trash, no undo),
-    // then invalidate the cache and re-scan so the chart updates. Finally show
-    // a results dialog listing what was removed and what could not be (e.g.
-    // permission errors).
+    // Confirmed: permanently delete each selected entry (no trash, no undo) on
+    // worker threads so the UI stays responsive, then marshal the results back
+    // to the event loop to show a results dialog and re-scan. Deletions run in
+    // parallel across a small bounded pool — a directory delete can take a long
+    // time (`remove_dir_all` recurses), so overlapping them meaningfully speeds
+    // up removing many selected items.
     win.on_confirm_delete({
         let state = state.clone();
         let handle = win.as_weak();
@@ -863,36 +895,41 @@ fn open_volume_window(ctrl: &Rc<RefCell<Controller>>, main: &MainWindow, mount_p
                 w.set_show_confirm_delete(false);
 
                 let paths = selected_paths(&w, &state.borrow().selected);
-
-                // Collect outcomes so we can report them to the user.
-                let mut deleted: Vec<String> = Vec::new();
-                let mut failed: Vec<String> = Vec::new();
-                for (path, is_dir) in &paths {
-                    let name = path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_else(|| path.to_string_lossy().into_owned());
-                    let label = if *is_dir { format!("{name}/") } else { name };
-                    let result = if *is_dir {
-                        std::fs::remove_dir_all(path)
-                    } else {
-                        std::fs::remove_file(path)
-                    };
-                    match result {
-                        Ok(()) => deleted.push(format!("• {label}")),
-                        Err(e) => {
-                            tracing::warn!("delete failed for {}: {e}", path.display());
-                            failed.push(format!("• {label}  —  {e}"));
-                        }
-                    }
+                if paths.is_empty() {
+                    return;
                 }
 
-                // Populate and show the results dialog.
-                w.set_deleted_names(SharedString::from(deleted.join("\n")));
-                w.set_failed_names(SharedString::from(failed.join("\n")));
-                w.set_show_delete_results(true);
+                let worker_handle = w.as_weak();
+                // Delete off the UI thread so a large recursive delete never
+                // freezes the window. The worker touches only the window (via
+                // a Send weak handle) to publish results, then invokes
+                // `delete-finished`, whose UI-thread handler owns `state`.
+                std::thread::spawn(move || {
+                    let (deleted, failed) = parallel_delete(paths);
 
-                // Clear the selection and refresh from disk.
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(w) = worker_handle.upgrade() {
+                            w.set_deleted_names(SharedString::from(deleted.join("\n")));
+                            w.set_failed_names(SharedString::from(failed.join("\n")));
+                            w.invoke_delete_finished();
+                        }
+                    });
+                });
+            }
+        }
+    });
+
+    // UI-thread continuation after the background delete worker finishes: show
+    // the results dialog, clear the selection, and re-scan from disk. Split out
+    // from `on_confirm_delete` because the worker closure must be `Send` and so
+    // cannot capture the non-Send `state` (`Rc<RefCell<..>>`); this handler is
+    // registered on the UI thread where `state` is available.
+    win.on_delete_finished({
+        let state = state.clone();
+        let handle = win.as_weak();
+        move || {
+            if let Some(w) = handle.upgrade() {
+                w.set_show_delete_results(true);
                 {
                     let mut s = state.borrow_mut();
                     s.selected.clear();
@@ -1051,6 +1088,7 @@ fn wedges_to_model(wedges: &[crate::scan::Wedge]) -> ModelRc<WedgeInfo> {
             is_dir: w.is_dir,
             size_text: SharedString::from(w.size_text.clone()),
             percent_text: SharedString::from(w.percent_text.clone()),
+            modified_text: SharedString::from(w.modified_text.clone()),
             commands: SharedString::from(w.commands.clone()),
             color: slint::Brush::SolidColor(parse_hex_color(&w.color)),
             start_deg: w.start_deg,
@@ -1146,6 +1184,74 @@ fn selected_paths(w: &VolumeWindow, selected: &[bool]) -> Vec<(std::path::PathBu
     out
 }
 
+/// Delete each `(path, is_dir)` entry, running removals in parallel across a
+/// small bounded pool of worker threads. Files use `remove_file`; directories
+/// use `remove_dir_all` (recursive). Returns `(deleted, failed)` as
+/// human-readable, bulleted labels in the original selection order; `failed`
+/// entries include the error reason.
+///
+/// Parallelism is capped at the number of available cores (and never exceeds
+/// the item count) so deleting many large folders overlaps their I/O without
+/// spawning an unbounded number of threads.
+fn parallel_delete(paths: Vec<(std::path::PathBuf, bool)>) -> (Vec<String>, Vec<String>) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // One result slot per input, filled in place so output order matches input.
+    let n = paths.len();
+    let results: Vec<std::sync::Mutex<Option<Result<(), String>>>> =
+        (0..n).map(|_| std::sync::Mutex::new(None)).collect();
+
+    let workers = std::thread::available_parallelism()
+        .map(|p| p.get())
+        .unwrap_or(4)
+        .min(n.max(1));
+
+    // Shared cursor: each worker claims the next index until the list is done.
+    let next = AtomicUsize::new(0);
+
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                if i >= n {
+                    break;
+                }
+                let (path, is_dir) = &paths[i];
+                let res = if *is_dir {
+                    std::fs::remove_dir_all(path)
+                } else {
+                    std::fs::remove_file(path)
+                };
+                let slot = match res {
+                    Ok(()) => Ok(()),
+                    Err(e) => {
+                        tracing::warn!("delete failed for {}: {e}", path.display());
+                        Err(e.to_string())
+                    }
+                };
+                *results[i].lock().unwrap() = Some(slot);
+            });
+        }
+    });
+
+    // Reassemble ordered, labeled outcome lists.
+    let mut deleted = Vec::new();
+    let mut failed = Vec::new();
+    for (i, (path, is_dir)) in paths.iter().enumerate() {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| path.to_string_lossy().into_owned());
+        let label = if *is_dir { format!("{name}/") } else { name };
+        match results[i].lock().unwrap().take() {
+            Some(Ok(())) => deleted.push(format!("• {label}")),
+            Some(Err(e)) => failed.push(format!("• {label}  —  {e}")),
+            None => failed.push(format!("• {label}  —  not processed")),
+        }
+    }
+    (deleted, failed)
+}
+
 /// Parse a `#rrggbb` string into a Slint color (opaque; falls back to gray).
 fn parse_hex_color(s: &str) -> slint::Color {
     let hex = s.trim_start_matches('#');
@@ -1163,10 +1269,57 @@ fn parse_hex_color(s: &str) -> slint::Color {
 #[cfg(test)]
 mod tests {
     use super::{
-        apply_selection, parent_within_root, parse_hex_color, scan_cache_get,
+        apply_selection, parallel_delete, parent_within_root, parse_hex_color, scan_cache_get,
         scan_cache_invalidate_under, scan_cache_put,
     };
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn parallel_delete_removes_files_and_dirs_and_reports_order() {
+        // A temp workspace with a file, a non-empty directory, and a
+        // non-existent path (which must land in `failed`).
+        let base = std::env::temp_dir().join(format!("ss-paratest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        let file = base.join("a.txt");
+        std::fs::write(&file, b"hi").unwrap();
+
+        let dir = base.join("subdir");
+        std::fs::create_dir_all(dir.join("nested")).unwrap();
+        std::fs::write(dir.join("nested").join("b.txt"), b"deep").unwrap();
+
+        let missing = base.join("does-not-exist");
+
+        let inputs = vec![
+            (file.clone(), false),
+            (dir.clone(), true),
+            (missing.clone(), false),
+        ];
+        let (deleted, failed) = parallel_delete(inputs);
+
+        // Both real entries are gone from disk.
+        assert!(!file.exists(), "file should be deleted");
+        assert!(!dir.exists(), "directory should be recursively deleted");
+
+        // Output order matches input order: file first, dir second.
+        assert_eq!(deleted.len(), 2, "two successful deletions: {deleted:?}");
+        assert!(deleted[0].contains("a.txt"));
+        assert!(deleted[1].contains("subdir/"), "dir label carries trailing slash");
+
+        // The missing path is reported as a failure.
+        assert_eq!(failed.len(), 1, "one failure: {failed:?}");
+        assert!(failed[0].contains("does-not-exist"));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn parallel_delete_empty_input_is_noop() {
+        let (deleted, failed) = parallel_delete(Vec::new());
+        assert!(deleted.is_empty());
+        assert!(failed.is_empty());
+    }
 
     #[test]
     fn up_stops_at_root() {

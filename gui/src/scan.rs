@@ -31,6 +31,9 @@ pub struct Entry {
     pub is_dir: bool,
     /// Size on disk in bytes (recursive for directories).
     pub size_bytes: u64,
+    /// Last-modified time of the entry itself (not recursive), if the platform
+    /// / filesystem exposes it. For directories this is the folder's own mtime.
+    pub modified: Option<std::time::SystemTime>,
 }
 
 /// Result of scanning a directory: its children (largest first) and the total
@@ -44,15 +47,43 @@ pub struct DirScan {
 /// Size on disk of a single file-system node (not recursing into directories).
 /// On Unix this is the allocated block count (`st_blocks` is in 512-byte
 /// units); elsewhere it falls back to the logical length.
+///
+/// `st_blocks` is not reliable on every filesystem/architecture: some report a
+/// garbage (or `-1`-cast-to-`u64`) block count, which — multiplied by 512 —
+/// yields absurd exabyte/petabyte sizes. This was seen on ARM64 Linux, where
+/// `/etc` rendered as "petabytes" because one entry's block count was bogus.
+/// To stay robust we clamp the block-derived size to a plausible bound derived
+/// from the logical length: real allocation can exceed the logical size only by
+/// block rounding plus filesystem indirect-block overhead, never by orders of
+/// magnitude. When the block count claims far more than that, we distrust it and
+/// fall back to the logical length. (Sparse/compressed files allocate *less*
+/// than their length, which is below the bound and so is left untouched.)
 fn size_on_disk(meta: &std::fs::Metadata) -> u64 {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        meta.blocks().saturating_mul(512)
+        clamp_allocated(meta.blocks().saturating_mul(512), meta.len())
     }
     #[cfg(not(unix))]
     {
         meta.len()
+    }
+}
+
+/// Clamp an `st_blocks`-derived allocated size against the logical length,
+/// rejecting implausibly large values (see [`size_on_disk`]). Pure and
+/// unit-testable. `allocated` is `blocks * 512`; `logical` is the file length.
+#[cfg(unix)]
+fn clamp_allocated(allocated: u64, logical: u64) -> u64 {
+    // Plausible upper bound: the logical length rounded up to a 4 KiB block,
+    // plus 1 MiB of slack for metadata / indirect blocks. Beyond this the block
+    // count is treated as bogus and we fall back to the logical length.
+    let rounded = logical.saturating_add(4095) & !4095u64;
+    let plausible_max = rounded.saturating_add(1024 * 1024);
+    if allocated > plausible_max {
+        logical
+    } else {
+        allocated
     }
 }
 
@@ -265,6 +296,7 @@ pub fn scan_dir_streaming(dir: &Path, progress: &mut dyn FnMut(&DirScan)) {
             path,
             is_dir,
             size_bytes: size_on_disk(&meta),
+            modified: meta.modified().ok(),
         });
     }
 
@@ -359,6 +391,9 @@ pub struct Wedge {
     pub size_text: String,
     /// Percent of the parent total, e.g. "42%".
     pub percent_text: String,
+    /// Human-readable last-modified date, e.g. "2026-11-02" (empty when the
+    /// entry has no mtime, e.g. the synthetic "Other" grouping row).
+    pub modified_text: String,
     /// SVG path `commands` for the wedge, in the `PIE`×`PIE` viewbox.
     pub commands: String,
     /// Fill color as `#rrggbb`.
@@ -426,6 +461,18 @@ fn wedge_commands(start_deg: f32, sweep_deg: f32) -> String {
     format!("M {c} {c} L {sx} {sy} A {r} {r} 0 {large_arc} 1 {ex} {ey} Z")
 }
 
+/// Format an entry's last-modified time as a local `YYYY-MM-DD` date string.
+/// Returns "" when the time is absent (so the UI simply omits it).
+fn format_modified(modified: Option<std::time::SystemTime>) -> String {
+    match modified {
+        Some(t) => {
+            let dt: chrono::DateTime<chrono::Local> = t.into();
+            dt.format("%Y-%m-%d").to_string()
+        }
+        None => String::new(),
+    }
+}
+
 /// Turn a scan into renderable wedges. Entries are already sorted largest
 /// first. When the total is zero (empty directory) the result is empty.
 pub fn wedges(scan: &DirScan) -> Vec<Wedge> {
@@ -461,6 +508,7 @@ pub fn wedges(scan: &DirScan) -> Vec<Wedge> {
             is_dir: e.is_dir,
             size_text: crate::mounts::format_bytes(e.size_bytes),
             percent_text: format!("{}%", pct(e.size_bytes)),
+            modified_text: format_modified(e.modified),
             commands: wedge_commands(cursor, sweep),
             color: wedge_color(cursor),
             start_deg: cursor,
@@ -478,6 +526,7 @@ pub fn wedges(scan: &DirScan) -> Vec<Wedge> {
             is_dir: false,
             size_text: crate::mounts::format_bytes(tail_bytes),
             percent_text: format!("{}%", pct(tail_bytes)),
+            modified_text: String::new(),
             commands: wedge_commands(cursor, sweep),
             color: wedge_color(cursor),
             start_deg: cursor,
@@ -490,6 +539,35 @@ pub fn wedges(scan: &DirScan) -> Vec<Wedge> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn clamp_allocated_keeps_normal_and_sparse_but_rejects_bogus() {
+        // Normal small file: one 4 KiB block allocated for a 10-byte file —
+        // legitimately larger than the logical length, kept as-is.
+        assert_eq!(clamp_allocated(4096, 10), 4096);
+
+        // Exact match (block-aligned file): kept.
+        assert_eq!(clamp_allocated(8192, 8192), 8192);
+
+        // Sparse / compressed file: allocates far *less* than its length. That
+        // is below the bound, so it is left untouched (we report the real, tiny
+        // on-disk size).
+        assert_eq!(clamp_allocated(4096, 10 * 1024 * 1024), 4096);
+
+        // Large regular file with a little indirect-block overhead just over
+        // the logical length: still within the 1 MiB slack, kept.
+        let len = 500 * 1024 * 1024;
+        assert_eq!(clamp_allocated(len + 64 * 1024, len), len + 64 * 1024);
+
+        // Bogus block count (the ARM64 `/etc` petabyte bug): wildly larger than
+        // any plausible allocation for a small file — distrusted and clamped to
+        // the logical length.
+        assert_eq!(clamp_allocated(2 * 1024 * 1024 * 1024 * 1024, 20), 20);
+
+        // The pathological `(u64)-1` block count: clamped, never overflows.
+        assert_eq!(clamp_allocated(u64::MAX, 0), 0);
+    }
     use std::fs;
 
     #[test]
@@ -571,12 +649,14 @@ mod tests {
                     path: "/a".into(),
                     is_dir: true,
                     size_bytes: 75,
+                    modified: Some(std::time::UNIX_EPOCH),
                 },
                 Entry {
                     name: "b".into(),
                     path: "/b".into(),
                     is_dir: false,
                     size_bytes: 25,
+                    modified: None,
                 },
             ],
             total_bytes: 100,
@@ -594,6 +674,14 @@ mod tests {
         assert!((ws[1].start_deg - 270.0).abs() < 0.5);
         // Labels present.
         assert_eq!(ws[0].percent_text, "75%");
+        // Modified date: entry "a" has a timestamp (UNIX_EPOCH → a real date
+        // string); entry "b" has none, so its modified_text is empty.
+        assert!(
+            !ws[0].modified_text.is_empty() && ws[0].modified_text.contains('-'),
+            "entry with mtime should carry a YYYY-MM-DD date, got {:?}",
+            ws[0].modified_text
+        );
+        assert_eq!(ws[1].modified_text, "", "entry without mtime has no date");
         assert!(ws[0].commands.starts_with("M "));
         assert!(ws[0].color.starts_with('#') && ws[0].color.len() == 7);
         assert!(ws[0].is_dir && !ws[1].is_dir);
@@ -607,6 +695,7 @@ mod tests {
                 path: "/only".into(),
                 is_dir: true,
                 size_bytes: 10,
+                modified: None,
             }],
             total_bytes: 10,
         };
@@ -659,12 +748,14 @@ mod tests {
                     path: "/a".into(),
                     is_dir: true,
                     size_bytes: 50,
+                    modified: None,
                 },
                 Entry {
                     name: "b".into(),
                     path: "/b".into(),
                     is_dir: false,
                     size_bytes: 50,
+                    modified: None,
                 },
             ],
             total_bytes: 100,
@@ -702,6 +793,7 @@ mod tests {
                 // Strictly decreasing so sort order is stable and the tail is
                 // the smallest items.
                 size_bytes: (count - k) as u64,
+                modified: None,
             })
             .collect();
         let total = entries.iter().map(|e| e.size_bytes).sum();
@@ -735,6 +827,7 @@ mod tests {
                 path: format!("/e{k}").into(),
                 is_dir: true,
                 size_bytes: 10 + k as u64,
+                modified: None,
             })
             .collect();
         let total = entries.iter().map(|e| e.size_bytes).sum();

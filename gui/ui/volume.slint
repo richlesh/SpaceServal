@@ -22,6 +22,7 @@ export struct WedgeInfo {
     is-dir: bool,
     size-text: string,     // e.g. "1.20 GB"
     percent-text: string,  // e.g. "42%"
+    modified-text: string, // e.g. "2026-11-02" ("" when unavailable)
     commands: string,      // SVG path commands in a 200x200 viewbox
     color: brush,          // wedge fill color (built by the controller)
     start-deg: float,      // wedge start angle, clockwise from 12 o'clock
@@ -185,6 +186,10 @@ export component VolumeWindow inherits Window {
     // (toggle) held. The controller updates `selected` + `selection-count`.
     callback select(int /* index */, bool /* shift */, bool /* toggle */);
 
+    // Select every selectable row (Ctrl/Cmd+A). The controller marks all rows
+    // with a non-empty path as selected and updates `selection-count`.
+    callback select-all();
+
     // Selection from the pie chart: the wedge at `degrees` (clockwise from 12
     // o'clock) was clicked. The controller maps the angle to a wedge index and
     // applies the same selection logic as `select`.
@@ -197,6 +202,10 @@ export component VolumeWindow inherits Window {
     callback explain-selection();
     callback delete-selection();        // opens the confirm dialog
     callback confirm-delete();          // user confirmed — actually delete
+    // Fired on the UI thread after the background delete worker finishes (it
+    // has already populated deleted-names/failed-names). The controller shows
+    // the results dialog, clears the selection, and re-scans.
+    callback delete-finished();
     callback open-url(string);          // open a reference in the browser
     callback open-selection();          // open selected items with the OS
     // Discard the current directory's cached scan and re-read it from disk.
@@ -378,6 +387,13 @@ export component VolumeWindow inherits Window {
             if (event.text == Key.Shift) { root.shift-down = true; }
             if (event.text == Key.Control) { root.ctrl-down = true; }
             if (event.text == Key.Meta) { root.ctrl-down = true; }
+            // Ctrl+A (Win/Linux) or Cmd+A (macOS): select every row. Accept
+            // or reject so the key doesn't propagate as a text insertion.
+            if ((event.modifiers.control || event.modifiers.meta)
+                && (event.text == "a" || event.text == "A")) {
+                root.select-all();
+                return accept;
+            }
             reject
         }
         key-released(event) => {
@@ -662,7 +678,8 @@ export component VolumeWindow inherits Window {
                                                 overflow: elide;
                                             }
                                             Text {
-                                                text: w.size-text + "  •  " + w.percent-text;
+                                                text: w.size-text + "  •  " + w.percent-text
+                                                    + (w.modified-text != "" ? "  •  " + w.modified-text : "");
                                                 color: root.muted;
                                                 font-size: root.base-font-size - 2px;
                                             }
