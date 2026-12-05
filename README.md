@@ -99,7 +99,7 @@ Generate a key locally with:
 
 Settings (including the saved license, theme, font size, and the
 "Show Network Shares" toggle — removable drives are always listed) persist to
-`~/.spaceserval-settings.json`.
+`~/.config/glowingcat/spaceserval-settings.json`.
 
 ## Packaging
 
