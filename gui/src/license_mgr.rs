@@ -41,11 +41,22 @@ pub struct Prefs {
     /// Defaults to off so existing settings files keep the local-only list.
     #[serde(default)]
     pub show_network_shares: bool,
+    /// The Highlight color per theme; blank follows the OS selection color.
+    /// Not written while both themes follow the OS.
+    #[serde(
+        default,
+        skip_serializing_if = "kit::highlight::UserHighlight::is_unset"
+    )]
+    pub highlight: kit::highlight::UserHighlight,
 }
 
 impl kit::AppSettings for Prefs {
     const SLUG: &'static str = "spaceserval";
     const LICENSE_SALT: &'static str = LICENSE_SALT;
+
+    fn sanitize(&mut self) {
+        self.highlight = std::mem::take(&mut self.highlight).sanitized();
+    }
 }
 
 #[cfg(test)]
@@ -64,6 +75,15 @@ mod tests {
         assert_eq!(s.font_size_index(), 2);
         let as_value = |t: &str| serde_json::from_str::<serde_json::Value>(t).unwrap();
         assert_eq!(as_value(&s.to_json().unwrap()), as_value(old));
+    }
+
+    #[test]
+    fn a_chosen_highlight_is_saved_and_a_bad_one_dropped() {
+        let s = Settings::from_json(r##"{"highlight": {"light": "abcdef", "dark": "nope"}}"##);
+        assert_eq!(s.highlight.light, "#ABCDEF");
+        assert_eq!(s.highlight.dark, "", "invalid falls back to the OS color");
+        let saved: serde_json::Value = serde_json::from_str(&s.to_json().unwrap()).unwrap();
+        assert_eq!(saved["highlight"]["light"], "#ABCDEF");
     }
 
     #[test]

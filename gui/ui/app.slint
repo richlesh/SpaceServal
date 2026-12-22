@@ -16,9 +16,10 @@ import {
 } from "std-widgets.slint";
 import { Theme, Hyperlink, DialogScrim, ClipField } from "@glowingcat/theme.slint";
 import { AboutDialog, SplashDialog, LicenseDialog, SettingsDialog } from "@glowingcat/dialogs.slint";
+import { Swatch, HlCell } from "@glowingcat/highlight.slint";
 
 // Re-export the kit's Theme so Rust can push the OS colors into it.
-export { Theme }
+export { Theme, Swatch }
 import { ListView } from "std-widgets.slint";
 
 // The per-volume disk-usage explorer window, opened on a mount double-click.
@@ -85,6 +86,14 @@ export component MainWindow inherits Window {
     in-out property <int> settings-font-index: 0;
     // "Show Network Shares" checkbox: include network mounts in the list.
     in-out property <bool> settings-show-network: false;
+    // Settings > Highlight: the color for the theme chosen in the dialog
+    // (blank hex = follow the OS), and the palette swatches.
+    in property <string> settings-hl-hex;
+    in property <color> settings-hl-color;
+    in property <[Swatch]> highlight-presets: [];
+    callback highlight-hex-edited(string);
+    callback highlight-picked(string);
+    callback highlight-reset();
     in-out property <string> status;
 
     // Mounted drives / mount points shown in the main window. Filled by the
@@ -367,6 +376,22 @@ export component MainWindow inherits Window {
         CheckBox {
             text: "Show Network Shares";
             checked <=> root.settings-show-network;
+        }
+        HlCell {
+            label: "Highlight (" + (root.settings-theme-index == 1 ? "Dark" : "Light") + " theme)";
+            swatch: root.settings-hl-color;
+            hex: root.settings-hl-hex;
+            placeholder: "System";
+            presets: root.highlight-presets;
+            edit-op: root.edit-op;
+            edit-serial: root.edit-serial;
+            hex-edited(t) => { root.highlight-hex-edited(t); }
+            picked(h) => { root.highlight-picked(h); }
+        }
+        HorizontalBox {
+            padding: 0px;
+            alignment: start;
+            Button { text: "Use System Color"; clicked => { root.highlight-reset(); } }
         }
     }
 }
