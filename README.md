@@ -53,7 +53,7 @@ SpaceServal/
 │       ├── macos_theme.rs / win_theme.rs / linux_theme.rs
 │       └── resources/     # app_icon.png / .ico / .icns / _256.png
 ├── launch/               # macOS launcher shim (Open-With forwarding)
-├── packaging/            # .desktop, entitlements, macOS bundle, Windows installer
+├── packaging/            # .desktop file, Windows installer (Inno Setup)
 └── .github/workflows/    # CI + multi-platform signed Release
 ```
 
@@ -103,14 +103,17 @@ Settings (including the saved license, theme, font size, and the
 
 ## Packaging
 
-- **macOS**: `packaging/macos_bundle.sh <target> <out-dir>` builds a signed
-  `.app` + `.dmg`.
+- **macOS**: GlowingCatRustKit's `packaging/macos_bundle.sh <target> <out-dir>`
+  (run from this repository's root) builds a signed `.app` + `.dmg` from
+  `[package.metadata.glowingcat]` in `gui/Cargo.toml`.
 - **Windows**: `packaging/windows/spaceserval.iss` (Inno Setup) builds an
   installer.
 - **Linux**: `cargo deb` / `cargo generate-rpm` using the metadata in
   `gui/Cargo.toml`.
 
-The GitHub `Release` workflow builds, signs, and publishes all of the above.
+The GitHub `Release` workflow (GlowingCatRustKit's shared release workflow)
+builds, signs, and publishes all of the above. Run it with a version, or tick
+"Dry run" to build and package without committing, tagging or publishing.
 
 ## License
 

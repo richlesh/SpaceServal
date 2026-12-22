@@ -62,6 +62,13 @@ zbus = { version = "5.14", default-features = false, features = ["async-io", "bl
 glowingcat-rust-kit-build.workspace = true
 
 # Package metadata for cargo-deb / cargo-generate-rpm (Linux installers).
+# Packaging metadata read by GlowingCatRustKit's release workflow and
+# packaging scripts (see its packaging/meta.py).
+[package.metadata.glowingcat]
+name = "SpaceServal"
+slug = "spaceserval"
+bundle_id = "com.spaceserval.gui"
+
 [package.metadata.deb]
 section = "utils"
 priority = "optional"
