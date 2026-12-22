@@ -201,7 +201,7 @@ fn wire_callbacks(window: &MainWindow, ctrl: &Rc<RefCell<Controller>>) {
 
     // --- Dialog callbacks ---
     window.on_open_url(|url| {
-        let _ = webbrowser_open(&url);
+        let _ = glowingcat_rust_kit::browser::open(&url);
     });
     window.on_about_ok({
         let handle = window.as_weak();
@@ -534,31 +534,6 @@ fn load_app_icon() -> Option<slint::Image> {
     let img = image::load_from_memory(bytes).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     Some(rgba_to_image(w, h, &img.into_raw()))
-}
-
-/// Open a URL in the user's default browser.
-fn webbrowser_open(url: &str) -> std::io::Result<()> {
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .spawn()
-            .map(|_| ())
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(url)
-            .spawn()
-            .map(|_| ())
-    }
 }
 
 /// Open a file or directory with the OS default handler (the file's default
@@ -1048,7 +1023,7 @@ fn open_volume_window(ctrl: &Rc<RefCell<Controller>>, main: &MainWindow, mount_p
 
     // Open a reference URL (the explain dialog's "Look up online" link).
     win.on_open_url(|url| {
-        let _ = webbrowser_open(&url);
+        let _ = glowingcat_rust_kit::browser::open(&url);
     });
 
     // "Open": hand each selected file/dir to the OS to open with its default
