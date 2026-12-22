@@ -19,8 +19,7 @@ tracing-subscriber.workspace = true
 slint = { version = "1.18", features = ["raw-window-handle-06"] }
 image.workspace = true
 chrono.workspace = true
-hmac.workspace = true
-sha2.workspace = true
+glowingcat-rust-kit.workspace = true
 dirs.workspace = true
 serde.workspace = true
 serde_json.workspace = true

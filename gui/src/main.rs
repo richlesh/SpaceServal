@@ -11,17 +11,13 @@ mod app;
 mod file_info;
 mod license;
 mod license_mgr;
-#[cfg(target_os = "linux")]
-mod linux_theme;
-#[cfg(target_os = "macos")]
-mod macos_theme;
 #[cfg(target_os = "macos")]
 mod menu_macos;
 mod mounts;
 mod scan;
-mod sys_colors;
-#[cfg(target_os = "windows")]
-mod win_theme;
+
+// The OS accent colors and font size come from GlowingCatRustKit.
+use glowingcat_rust_kit::sys_colors;
 
 fn main() -> Result<(), slint::PlatformError> {
     tracing_subscriber::fmt()

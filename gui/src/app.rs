@@ -740,18 +740,16 @@ fn open_volume_window(ctrl: &Rc<RefCell<Controller>>, main: &MainWindow, mount_p
                 let wedges = w.get_wedges();
                 let count = wedges.row_count();
                 let mut s = state.borrow_mut();
-                let mut mask = vec![false; count];
-                let mut last = None;
-                for i in 0..count {
-                    let selectable = wedges
-                        .row_data(i)
-                        .map(|row| !row.path.is_empty())
-                        .unwrap_or(false);
-                    if selectable {
-                        mask[i] = true;
-                        last = Some(i);
-                    }
-                }
+                // Every wedge with a path can be selected.
+                let mask: Vec<bool> = (0..count)
+                    .map(|i| {
+                        wedges
+                            .row_data(i)
+                            .map(|row| !row.path.is_empty())
+                            .unwrap_or(false)
+                    })
+                    .collect();
+                let last = mask.iter().rposition(|&m| m);
                 s.selected = mask;
                 s.anchor = last;
                 push_selection(&w, &s.selected);
@@ -1305,7 +1303,10 @@ mod tests {
         // Output order matches input order: file first, dir second.
         assert_eq!(deleted.len(), 2, "two successful deletions: {deleted:?}");
         assert!(deleted[0].contains("a.txt"));
-        assert!(deleted[1].contains("subdir/"), "dir label carries trailing slash");
+        assert!(
+            deleted[1].contains("subdir/"),
+            "dir label carries trailing slash"
+        );
 
         // The missing path is reported as a failure.
         assert_eq!(failed.len(), 1, "one failure: {failed:?}");
