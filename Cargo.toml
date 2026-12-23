@@ -28,8 +28,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 dirs = "7"
 
 # Shared Glowing Cat app code (settings, license, OS colors).
-glowingcat-rust-kit = { git = "https://github.com/richlesh/GlowingCatRustKit", tag = "2.5.0" }
-glowingcat-rust-kit-build = { git = "https://github.com/richlesh/GlowingCatRustKit", tag = "2.5.0" }
+glowingcat-rust-kit = { git = "https://github.com/richlesh/GlowingCatRustKit", tag = "2.6.0" }
+glowingcat-rust-kit-build = { git = "https://github.com/richlesh/GlowingCatRustKit", tag = "2.6.0" }
 
 # Enumerate mounted drives / mount points and their capacity (cross-platform).
 sysinfo = { version = "0.39", default-features = false, features = ["disk"] }
