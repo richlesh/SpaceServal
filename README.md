@@ -26,6 +26,22 @@ per-volume explorer that charts where space is used.
   - **Parallel**: subdirectory sizes are computed across a bounded worker pool.
   - **Cached**: completed scans are reused, so Up / revisits are instant.
   - **Hover** a wedge to see the entry's basename.
+- **Find Duplicates** — the toolbar button in the explorer searches the current
+  folder (or whole volume) for identical files, even when names and dates
+  differ. Only files of equal size are read; a cheap head/tail hash narrows
+  candidates and a full [BLAKE3](https://github.com/BLAKE3-team/BLAKE3) hash
+  confirms (BLAKE3 is a strong 256-bit hash several times faster than SHA-256).
+  Checksums are cached in a SQLite database keyed by path + size + modified time
+  (`~/.config/glowingcat/spaceserval-hashes.sqlite`), so later searches skip
+  unchanged files. Results are grouped by set with wasted space; hardlinks to one
+  inode are not counted as waste, symlinks are ignored, unreadable files are
+  skipped and reported, and a search can be cancelled. Files are only ever moved
+  to the Trash / Recycle Bin, and at least one copy of every set is always kept.
+- **File actions** — select one or more rows (click, Shift, Ctrl/Cmd) to
+  **Open** them, see **What is this File** (an offline explanation with a safety
+  hint and an online lookup link), or **Delete Immediately** after a
+  confirmation list. Delete is permanent; use Find Duplicates for Trash-based
+  cleanup.
 - **Theming** that follows the OS light/dark setting and accent color, with a
   selectable font size.
 
@@ -33,9 +49,10 @@ per-volume explorer that charts where space is used.
 
 ```
 SpaceServal/
-├── Cargo.toml            # workspace (members: gui, launch)
+├── Cargo.toml            # workspace (members: core, gui, launch)
 ├── Cross.toml            # aarch64 Linux cross-build config
 ├── .cargo/config.toml    # static CRT on Windows
+├── core/                 # UI-free logic: duplicate finder + checksum cache (tests in core/tests)
 ├── gui/                  # the Slint desktop app
 │   ├── build.rs          # compiles ui/app.slint; Windows icon/version resource
 │   ├── app_icon.rc       # Windows icon resource script
@@ -46,6 +63,7 @@ SpaceServal/
 │       ├── app.rs         # controller: wires dialogs, theme, fonts, splash
 │       ├── mounts.rs      # enumerate drives / mount points + network shares
 │       ├── scan.rs        # directory scanner + pie-wedge geometry
+│       ├── dupes.rs       # Find Duplicates window controller (ui/dupes.slint)
 │       ├── menu_macos.rs  # native macOS menu bar (muda)
 │       ├── license.rs     # HMAC salt (git-ignored secret)
 │       ├── license_mgr.rs # license validation + persisted Settings

@@ -6,7 +6,7 @@
 
 # SpaceServal User Guide
 
-**Version 1.2.1**
+**Version 1.3.0**
 
 SpaceServal is a cross-platform disk-usage visualizer for Linux, macOS, and Windows. It lists your mounted drives and lets you open any one of them in an explorer window that charts where the space is going as a pie chart. You can drill into folders, find the biggest files, learn what an unfamiliar file is, and permanently delete what you no longer need.
 
@@ -202,13 +202,14 @@ Selected rows are shown with a highlighted background. Selection is cleared when
 
 ### The Toolbar Buttons
 
-The four square icon buttons in the header have tooltips that appear when you hover. **Open**, **What is this File**, and **Delete Immediately** are dimmed until at least one item is selected. They do exactly the same things as the right-click menu.
+The square icon buttons in the header have tooltips that appear when you hover. **Open**, **What is this File**, and **Delete Immediately** are dimmed until at least one item is selected. They do exactly the same things as the right-click menu.
 
 | Button | Action |
 |--------|--------|
 | Open folder icon – **Open** | Opens each selected item with your operating system: files open in their default application, and folders open in your file manager (Finder, Explorer, or the default Linux file manager). |
 | Question mark – **What is this File** | Shows an explanation of each selected item. See [What Is This File](#what-is-this-file). |
 | Trash can (red) – **Delete Immediately** | Starts a permanent delete of the selected items, after confirmation. See [Deleting](#deleting). |
+| Two overlapping squares – **Find Duplicates** | Opens the [Find Duplicates](#finding-duplicates) window for the folder currently shown. It is dimmed while a scan is running. |
 | Circular arrow – **Refresh** | Throws away the stored scan for the current folder and everything below it, and re-reads the folder from disk. It does not need a selection. It is dimmed while a scan is running. |
 
 ### The Context (Right-Click) Menu
@@ -248,6 +249,24 @@ The explanations come from a built-in, offline knowledge base, so the dialog wor
 The advice is deliberately conservative and describes the typical case only. For example, the `.git` folder is marked as not safe to delete because it holds a repository's entire history, and `.dll` and `.sys` files are marked "do not delete". Always treat the advice as a starting point.
 
 Press **Esc**, click **Close**, or click outside the dialog to close it.
+
+### Finding Duplicates
+
+Click the **Find Duplicates** button to search the folder currently shown (and everything below it) for files with identical contents. Names and modified dates are ignored, so a copy with a different date is still found. Navigate to the volume's top folder first to search the whole volume.
+
+1. A new window opens and the search starts at once. A progress bar shows folder scanning, then checksumming. Click **Cancel** to stop; click **Search Again** to run it again.
+2. Results are grouped into sets. Each set heading shows how many copies exist, the file size, and the **wasted** space (the size times all copies but one). Each copy shows its path and modified date.
+3. Use **Open** to open a copy, or **Reveal** to show it in Finder / Explorer.
+4. Tick the copies you want to remove, or use **Keep Newest**, **Keep Oldest**, or **Keep Shortest Path** to tick all but one copy in every set. You can never tick every copy of a set.
+5. Click **Move N to Trash…**, check the list, and confirm. Files go to the Trash / Recycle Bin and can be restored from there. This feature never deletes permanently and never deletes by itself.
+
+How it works and what to know:
+
+- Only files of the same size are compared. Candidates are narrowed with a quick hash of the start and end of each file, then confirmed with a full BLAKE3 checksum of the whole file. Empty files are ignored.
+- **Hardlinks:** several names for the same file on disk use the space once, so they are shown as one copy ("+N hardlink(s)") and are not counted as wasted space. Trashing such a copy moves all of its names.
+- **Symbolic links** are never followed or listed. The search stays on the same drive as the starting folder.
+- Files that cannot be read (for example no permission) are skipped and counted in the status line; the search continues.
+- Checksums are remembered in a local database, matched on path, size, and modified time. A repeat search only reads files that are new or changed, so it is much faster. If the database cannot be opened, the search still works, just without the speed-up.
 
 ### Deleting
 
@@ -371,6 +390,7 @@ The About dialog shows the application icon, the name and version, the copyright
 - Multi-select with click, **Shift**, and **Ctrl/Cmd**, or **Select All**.
 - **Open** the selection in the default application or file manager.
 - **Delete Immediately** with a confirmation list and a results report, running in the background.
+- **Find Duplicates** finds files with identical contents (even with different names or dates), groups them into sets with the wasted space, and moves the copies you choose to the Trash / Recycle Bin. At least one copy of every set is always kept.
 
 ### Appearance
 
@@ -391,6 +411,13 @@ The About dialog shows the application icon, the name and version, the copyright
 1. Open your projects folder.
 2. Select every `node_modules`, `target`, or `cache` folder (use **Ctrl/Cmd+click**).
 3. Choose **What is this File** to confirm they can be rebuilt, then **Delete Immediately…**.
+
+**Reclaim space taken by duplicate files**
+
+1. Open the drive and navigate to the folder you want to check (the top folder searches the whole volume).
+2. Click **Find Duplicates** and wait for the search to finish.
+3. Click **Keep Newest**, **Keep Oldest**, or **Keep Shortest Path**, or tick copies by hand.
+4. Click **Move N to Trash…** and confirm. You can restore anything from the Trash if you change your mind.
 
 **Review an external drive before reformatting**
 
@@ -423,9 +450,10 @@ Explorer windows that are already open keep the theme and font size they had whe
 |------|----------|---------|
 | Settings | `~/.config/glowingcat/spaceserval-settings.json` (on Windows, `.config\glowingcat\spaceserval-settings.json` in your user folder) | Theme, font size, Show Network Shares, and your saved license email and key. The file is readable only by you. |
 | Older settings | `~/.spaceserval-settings.json` | Used by early versions. It is moved to the location above automatically the first time a newer version runs. |
+| Checksum cache | `~/.config/glowingcat/spaceserval-hashes.sqlite` (on Windows, `.config\glowingcat\spaceserval-hashes.sqlite` in your user folder) | File path, size, modified time, and checksums, used by [Find Duplicates](#finding-duplicates) to skip unchanged files. Safe to delete; it is rebuilt as needed. |
 | Application | macOS: `SpaceServal.app` in Applications. Windows: `SpaceServal` in Program Files. Linux: `/usr/bin/spaceserval-gui`. | The program. |
 
-SpaceServal does not store scan results, a history of deleted items, or any other data on disk. The scan cache lives in memory only and disappears when you quit.
+SpaceServal does not store scan results or a history of deleted items on disk. The explorer's scan cache lives in memory only and disappears when you quit. The only other file it keeps is the Find Duplicates checksum cache above.
 
 To reset all settings (including the license), quit SpaceServal and delete `spaceserval-settings.json`.
 

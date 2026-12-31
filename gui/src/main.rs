@@ -8,6 +8,7 @@
 )]
 
 mod app;
+mod dupes;
 mod file_info;
 mod license;
 mod license_mgr;

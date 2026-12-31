@@ -24,6 +24,9 @@ dirs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sysinfo.workspace = true
+spaceserval-core = { path = "../core" }
+# Move duplicates to the Trash / Recycle Bin (never delete permanently).
+trash = "5"
 
 # macOS: read the user's accent/selection colors and system font size via
 # AppKit so the UI matches the OS. Versions match Slint's winit backend objc2.

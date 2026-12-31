@@ -546,7 +546,7 @@ fn load_app_icon() -> Option<slint::Image> {
 
 /// Open a file or directory with the OS default handler (the file's default
 /// application, or the system file manager for a directory).
-fn os_open_path(path: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn os_open_path(path: &std::path::Path) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")
@@ -1032,6 +1032,17 @@ fn open_volume_window(ctrl: &Rc<RefCell<Controller>>, main: &MainWindow, mount_p
     // Open a reference URL (the explain dialog's "Look up online" link).
     win.on_open_url(|url| {
         let _ = glowingcat_rust_kit::browser::open(&url);
+    });
+
+    // Open the Find Duplicates window for the directory being shown.
+    win.on_find_duplicates({
+        let state = state.clone();
+        let handle = win.as_weak();
+        move || {
+            if let Some(w) = handle.upgrade() {
+                crate::dupes::open(&w, state.borrow().current.clone());
+            }
+        }
     });
 
     // "Open": hand each selected file/dir to the OS to open with its default
