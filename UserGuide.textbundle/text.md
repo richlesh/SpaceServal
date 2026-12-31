@@ -6,7 +6,7 @@
 
 # SpaceServal User Guide
 
-**Version 1.2.1**
+**Version 1.3.0**
 
 SpaceServal is a cross-platform disk-usage visualizer for Linux, macOS, and Windows. It lists your mounted drives and lets you open any one of them in an explorer window that charts where the space is going as a pie chart. You can drill into folders, find the biggest files, learn what an unfamiliar file is, and permanently delete what you no longer need.
 
