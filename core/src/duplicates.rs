@@ -173,14 +173,13 @@ pub fn find_duplicates(
     }
 
     // 4. Partial hash.
-    let mut stage = Stage { cache: cache.as_deref_mut(), cancel, rep: &mut rep };
+    let mut stage = Stage { cache, cancel, rep: &mut rep };
     let groups = stage.refine(groups, Phase::PartialHash, &mut prog, progress);
     // 5. Full hash.
     let groups = stage.refine(groups, Phase::FullHash, &mut prog, progress);
     if let Some(c) = stage.cache.as_deref_mut() {
         c.flush();
     }
-    drop(stage);
     if cancel.load(Ordering::Relaxed) {
         rep.cancelled = true;
         return rep;

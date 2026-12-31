@@ -102,6 +102,9 @@ component IconButton inherits Rectangle {
                 ? "M 4 6 L 20 6 M 9 6 L 9 4 L 15 4 L 15 6 "
                     + "M 6 6 L 7 20 L 17 20 L 18 6 "
                     + "M 10 10 L 10 17 M 14 10 L 14 17"
+            : root.icon-kind == "duplicates"
+                // Two overlapping squares (copy).
+                ? "M 8 8 L 20 8 L 20 20 L 8 20 Z M 16 8 L 16 4 L 4 4 L 4 16 L 8 16"
             : root.icon-kind == "refresh"
                 // Reload: a near-full circular arrow (gap at the top-right)
                 // with an arrowhead at the open end, like a browser refresh.
@@ -207,6 +210,7 @@ export component VolumeWindow inherits Window {
     // the results dialog, clears the selection, and re-scans.
     callback delete-finished();
     callback open-url(string);          // open a reference in the browser
+    callback find-duplicates();         // open the Find Duplicates window
     callback open-selection();          // open selected items with the OS
     // Discard the current directory's cached scan and re-read it from disk.
     // Unlike the selection actions, this needs no selection.
@@ -475,6 +479,22 @@ export component VolumeWindow inherits Window {
                     tooltip-border: root.hairline;
                     base-size: root.base-font-size;
                     clicked => { root.delete-selection(); }
+                    show-tip(t, tx, ty) => { root.tip-text = t; root.tip-x = tx; root.tip-y = ty; }
+                    hide-tip => { root.tip-text = ""; }
+                }
+                IconButton {
+                    icon-kind: "duplicates";
+                    tooltip: "Find Duplicates";
+                    enabled: !root.scanning;
+                    icon-color: root.text;
+                    muted-color: root.muted;
+                    hover-color: root.hover;
+                    highlight-color: root.highlight-color;
+                    highlight-text: #ffffff;
+                    tooltip-bg: root.dark ? #000000d0 : #ffffffe0;
+                    tooltip-border: root.hairline;
+                    base-size: root.base-font-size;
+                    clicked => { root.find-duplicates(); }
                     show-tip(t, tx, ty) => { root.tip-text = t; root.tip-x = tx; root.tip-y = ty; }
                     hide-tip => { root.tip-text = ""; }
                 }

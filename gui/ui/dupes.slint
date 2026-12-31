@@ -1,0 +1,223 @@
+// Find Duplicates window. A flat list of rows: a header per duplicate set
+// followed by one row per physical copy. The controller (gui/src/dupes.rs)
+// owns all state and the check marks; this file only reports user intent.
+
+import { Button, CheckBox, ListView, ScrollView, ProgressIndicator, VerticalBox, HorizontalBox, Palette } from "std-widgets.slint";
+
+export struct DupRow {
+    // Header row of a set (size / copies / wasted) rather than a file.
+    header: bool,
+    // Header text, or the file path.
+    label: string,
+    // Modified date and hardlink note for a file row.
+    detail: string,
+    // Marked for the Trash.
+    checked: bool,
+}
+
+export component DuplicatesWindow inherits Window {
+    title: "Find Duplicates — " + root.folder;
+    preferred-width: 900px;
+    preferred-height: 640px;
+    min-width: 620px;
+    min-height: 420px;
+    icon: root.window-icon;
+    background: Palette.background;
+
+    in property <image> window-icon;
+    in property <bool> theme-dark: true;
+    in property <length> base-font-size: 15px;
+    default-font-size: root.base-font-size;
+
+    in property <string> folder;
+    in property <bool> running: false;
+    // 0..1 while hashing; negative = indeterminate (walking).
+    in property <float> progress: -1;
+    in property <string> status: "";
+    in property <string> summary: "";
+    in property <[DupRow]> rows: [];
+    in property <int> checked-count: 0;
+    // 0 = none, 1 = confirm Trash, 2 = result of a Trash run.
+    in-out property <int> dialog: 0;
+    in property <string> dialog-text: "";
+
+    callback start();
+    callback cancel();
+    callback toggle(int);
+    callback open-row(int);
+    callback reveal-row(int);
+    callback keep-newest();
+    callback keep-oldest();
+    callback keep-shortest();
+    callback clear-marks();
+    callback trash-marked();      // opens the confirm dialog
+    callback confirm-trash();
+    callback trash-done();        // background Trash run finished
+    callback poll();              // controller refreshes progress
+
+    property <bool> dark: root.theme-dark;
+    property <brush> muted: dark ? #9a9a9a : #666666;
+    property <brush> card: dark ? #303030 : #e8e8e8;
+    property <brush> hairline: dark ? #4a4a4a : #cccccc;
+    property <brush> scrim: dark ? #000000c0 : #00000060;
+    property <brush> danger: dark ? #e0a0a0 : #b00020;
+
+    init => { Palette.color-scheme = root.theme-dark ? ColorScheme.dark : ColorScheme.light; }
+    changed theme-dark => { Palette.color-scheme = root.theme-dark ? ColorScheme.dark : ColorScheme.light; }
+
+    Timer {
+        interval: 200ms;
+        running: root.running;
+        triggered => { root.poll(); }
+    }
+
+    VerticalBox {
+        padding: 16px;
+        spacing: 10px;
+
+        HorizontalBox {
+            padding: 0px;
+            spacing: 8px;
+            Text {
+                text: root.folder;
+                font-weight: 700;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Button {
+                text: root.running ? "Cancel" : "Search Again";
+                clicked => { if (root.running) { root.cancel(); } else { root.start(); } }
+            }
+        }
+
+        if root.running: ProgressIndicator {
+            progress: root.progress;
+            indeterminate: root.progress < 0;
+        }
+        Text {
+            text: root.status;
+            color: root.muted;
+            overflow: elide;
+        }
+
+        // Results list.
+        Rectangle {
+            vertical-stretch: 1;
+            border-width: 1px;
+            border-color: root.hairline;
+            border-radius: 6px;
+            clip: true;
+            ListView {
+                for row[i] in root.rows: Rectangle {
+                    height: row.header ? 32px : 28px;
+                    background: row.header ? root.card : transparent;
+                    if row.header: Text {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        text: row.label;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if !row.header: HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 8px;
+                        spacing: 6px;
+                        alignment: stretch;
+                        CheckBox {
+                            checked: row.checked;
+                            toggled => { root.toggle(i); }
+                        }
+                        Text {
+                            text: row.label;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: row.detail;
+                            color: root.muted;
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                        }
+                        Button { text: "Open"; clicked => { root.open-row(i); } }
+                        Button { text: "Reveal"; clicked => { root.reveal-row(i); } }
+                    }
+                }
+            }
+            if root.rows.length == 0 && !root.running: Text {
+                text: "No duplicates found.";
+                color: root.muted;
+            }
+        }
+
+        Text {
+            text: root.summary;
+            font-weight: 700;
+            overflow: elide;
+        }
+        HorizontalBox {
+            padding: 0px;
+            spacing: 8px;
+            Button { text: "Keep Newest"; enabled: !root.running && root.rows.length > 0; clicked => { root.keep-newest(); } }
+            Button { text: "Keep Oldest"; enabled: !root.running && root.rows.length > 0; clicked => { root.keep-oldest(); } }
+            Button { text: "Keep Shortest Path"; enabled: !root.running && root.rows.length > 0; clicked => { root.keep-shortest(); } }
+            Button { text: "Clear"; enabled: root.checked-count > 0; clicked => { root.clear-marks(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: "Move " + root.checked-count + " to Trash…";
+                enabled: !root.running && root.checked-count > 0;
+                clicked => { root.trash-marked(); }
+            }
+        }
+    }
+
+    // Confirm / result dialog.
+    if root.dialog != 0: Rectangle {
+        background: root.scrim;
+        TouchArea { clicked => { if (root.dialog == 2) { root.dialog = 0; } } }
+        FocusScope {
+            key-pressed(event) => {
+                if (event.text == Key.Escape) { root.dialog = 0; }
+                accept
+            }
+            Rectangle {
+                width: min(root.width - 80px, 560px);
+                height: min(root.height - 80px, 420px);
+                background: Palette.background;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: root.hairline;
+                TouchArea {}
+                VerticalBox {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text {
+                        text: root.dialog == 1 ? "Move to Trash?" : "Trash results";
+                        font-size: 18px;
+                        font-weight: 700;
+                    }
+                    if root.dialog == 1: Text {
+                        text: "These files go to the Trash / Recycle Bin and can be restored from there. At least one copy of every set is always kept.";
+                        color: root.muted;
+                        wrap: word-wrap;
+                    }
+                    ScrollView {
+                        vertical-stretch: 1;
+                        Text { width: parent.width; text: root.dialog-text; wrap: word-wrap; }
+                    }
+                    HorizontalBox {
+                        alignment: end;
+                        Button { text: root.dialog == 1 ? "Cancel" : "Close"; clicked => { root.dialog = 0; } }
+                        if root.dialog == 1: Button {
+                            text: "Move to Trash";
+                            primary: true;
+                            clicked => { root.dialog = 0; root.confirm-trash(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

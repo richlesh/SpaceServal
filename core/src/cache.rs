@@ -71,7 +71,8 @@ impl HashCache {
     /// Look up `path`; returns hashes only if size and mtime still match.
     pub fn get(&self, path: &Path, size: u64, mtime_ns: i64) -> Option<Cached> {
         let key = path.to_string_lossy();
-        let row: Option<(i64, i64, Option<Vec<u8>>, Option<Vec<u8>>)> = self
+        type Row = (i64, i64, Option<Vec<u8>>, Option<Vec<u8>>);
+        let row: Option<Row> = self
             .conn
             .query_row(
                 "SELECT size, mtime_ns, partial, full FROM files WHERE path = ?1",
