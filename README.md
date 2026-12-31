@@ -37,6 +37,11 @@ per-volume explorer that charts where space is used.
   inode are not counted as waste, symlinks are ignored, unreadable files are
   skipped and reported, and a search can be cancelled. Files are only ever moved
   to the Trash / Recycle Bin, and at least one copy of every set is always kept.
+- **File actions** — select one or more rows (click, Shift, Ctrl/Cmd) to
+  **Open** them, see **What is this File** (an offline explanation with a safety
+  hint and an online lookup link), or **Delete Immediately** after a
+  confirmation list. Delete is permanent; use Find Duplicates for Trash-based
+  cleanup.
 - **Theming** that follows the OS light/dark setting and accent color, with a
   selectable font size.
 

@@ -390,6 +390,7 @@ The About dialog shows the application icon, the name and version, the copyright
 - Multi-select with click, **Shift**, and **Ctrl/Cmd**, or **Select All**.
 - **Open** the selection in the default application or file manager.
 - **Delete Immediately** with a confirmation list and a results report, running in the background.
+- **Find Duplicates** finds files with identical contents (even with different names or dates), groups them into sets with the wasted space, and moves the copies you choose to the Trash / Recycle Bin. At least one copy of every set is always kept.
 
 ### Appearance
 
@@ -410,6 +411,13 @@ The About dialog shows the application icon, the name and version, the copyright
 1. Open your projects folder.
 2. Select every `node_modules`, `target`, or `cache` folder (use **Ctrl/Cmd+click**).
 3. Choose **What is this File** to confirm they can be rebuilt, then **Delete Immediately…**.
+
+**Reclaim space taken by duplicate files**
+
+1. Open the drive and navigate to the folder you want to check (the top folder searches the whole volume).
+2. Click **Find Duplicates** and wait for the search to finish.
+3. Click **Keep Newest**, **Keep Oldest**, or **Keep Shortest Path**, or tick copies by hand.
+4. Click **Move N to Trash…** and confirm. You can restore anything from the Trash if you change your mind.
 
 **Review an external drive before reformatting**
 

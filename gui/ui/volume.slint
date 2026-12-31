@@ -293,6 +293,13 @@ export component VolumeWindow inherits Window {
         if (!root.scanning) { root.working-bright = false; }
     }
 
+    // A new directory starts at the top of the legend. Otherwise a scroll
+    // offset left over from a longer list (e.g. `/`) can sit past the end of
+    // a shorter one (e.g. `/Users`) and leave the legend looking blank.
+    changed scan-generation => {
+        legend-scroll.content-y = 0;
+    }
+
     // Scroll a requested legend row into view (e.g. after a pie-wedge click
     // selected an off-screen row). `legend-scroll` is the legend ScrollView.
     changed scroll-generation => {
