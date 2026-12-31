@@ -134,7 +134,7 @@ struct Phys {
 pub fn find_duplicates(
     root: &Path,
     opts: &Options,
-    mut cache: Option<&mut HashCache>,
+    cache: Option<&mut HashCache>,
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(&Progress),
 ) -> Report {

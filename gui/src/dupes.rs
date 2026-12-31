@@ -473,3 +473,42 @@ fn reveal(path: &Path) -> std::io::Result<()> {
             .map(|_| ())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use spaceserval_core::duplicates::Copy;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    fn copy(path: &str, secs: u64) -> Copy {
+        Copy { paths: vec![PathBuf::from(path)], modified: Some(UNIX_EPOCH + Duration::from_secs(secs)) }
+    }
+
+    fn state() -> Rc<RefCell<State>> {
+        let set = DuplicateSet {
+            size: 10,
+            hash: String::new(),
+            copies: vec![copy("/a/long/path/x", 200), copy("/b", 100), copy("/c/mid", 300)],
+        };
+        Rc::new(RefCell::new(State { checked: vec![vec![false; 3]], sets: vec![set], ..State::default() }))
+    }
+
+    #[test]
+    fn keep_helpers_leave_exactly_one_unmarked() {
+        for (kind, keeper) in [(Keep::Newest, 2), (Keep::Oldest, 1), (Keep::Shortest, 1)] {
+            let s = state();
+            keep_one(&s, kind);
+            let marks = s.borrow().checked[0].clone();
+            let unmarked: Vec<_> = (0..3).filter(|&i| !marks[i]).collect();
+            assert_eq!(unmarked, vec![keeper]);
+            assert!(safe_to_trash(&s.borrow()));
+        }
+    }
+
+    #[test]
+    fn marking_every_copy_is_unsafe() {
+        let s = state();
+        s.borrow_mut().checked[0] = vec![true; 3];
+        assert!(!safe_to_trash(&s.borrow()));
+    }
+}
