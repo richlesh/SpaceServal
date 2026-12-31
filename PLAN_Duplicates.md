@@ -30,14 +30,14 @@ Add a 'find duplicates' feature that finds duplicate files on a volume or direct
 - GUI: new `DuplicatesWindow` in gui/ui/dupes.slint, opened from a toolbar button in the volume window for the current directory (and the volume root). Logic in gui/src/dupes.rs.
 
 ## Tasks
-- [ ] 1 Commit PLAN
-- [ ] 2 core crate: hash cache (SQLite)
-- [ ] 3 core crate: duplicate finder (size->partial->full, hardlinks, symlinks, cancel, progress)
-- [ ] 4 core tests with generated temp files (dups with different mtimes, hardlink, symlink, unreadable file, cancel, cache reuse)
-- [ ] 5 GUI window (Slint) + gui/src/dupes.rs wiring, trash action, keep-one helpers, open/reveal
-- [ ] 6 README + UserGuide sections
-- [ ] 7 Version bump 1.3.0 (own commit)
-- [ ] 8 cargo build / test / clippy; update PLAN; copy back; remove worktree
+- [x] 1 Commit PLAN
+- [x] 2 core crate: hash cache (SQLite)
+- [x] 3 core crate: duplicate finder (size->partial->full, hardlinks, symlinks, cancel, progress)
+- [x] 4 core tests with generated temp files (dups with different mtimes, hardlink, symlink, unreadable file, cancel, cache reuse)
+- [x] 5 GUI window (Slint) + gui/src/dupes.rs wiring, trash action, keep-one helpers, open/reveal
+- [x] 6 README + UserGuide sections
+- [x] 7 Version bump 1.3.0 (own commit)
+- [x] 8 cargo build / test / clippy; update PLAN; copy back; remove worktree
 
 ## Verification
 `cargo test -p spaceserval-core`, `cargo build` (whole workspace), `cargo test`. GUI is compiled but not launched/interactively tested.
@@ -51,3 +51,9 @@ Add a 'find duplicates' feature that finds duplicate files on a volume or direct
 - Worktree: `$KIROCREW_SCRATCH/ss-130` (/Users/rich/.kiro/crew/scratch/8c91e018/ss-130), branch `1.3.0` from `main`.
 - Build: `cargo build`; test: `cargo test -p spaceserval-core`.
 - This file is mirrored in the main checkout (untracked) and committed in the branch.
+
+## Outcome (final)
+- All tasks done. `cargo build --workspace`, `cargo clippy --workspace --all-targets` (0 warnings), `cargo test --workspace` (6 core integration tests, 40 gui unit tests incl. keep-one helpers) pass on macOS arm64.
+- Not run: the GUI itself (not launched), Trash action against real files, Windows/Linux builds, hardlinks on Windows (not detected; documented shortcut).
+- Decisions to review: new `core/` crate (repo had no core/cli); `trash` crate; SQLite via rusqlite (bundled C build); cache path `~/.config/glowingcat/spaceserval-hashes.sqlite`; same-filesystem only; hashing single-threaded.
+- gui/src/app.rs: only added `on_find_duplicates` handler and `pub(crate)` on `os_open_path` (will merge cleanly with the user's uncommitted edit near `run()`, but check).
