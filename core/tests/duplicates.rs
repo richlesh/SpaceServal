@@ -20,11 +20,19 @@ fn set_mtime(p: &Path, secs: u64) {
 }
 
 fn run(root: &Path, cache: Option<&mut HashCache>) -> Report {
-    find_duplicates(root, &Options::default(), cache, &AtomicBool::new(false), &mut |_| {})
+    find_duplicates(
+        root,
+        &Options::default(),
+        cache,
+        &AtomicBool::new(false),
+        &mut |_| {},
+    )
 }
 
 fn data(n: usize, seed: u8) -> Vec<u8> {
-    (0..n).map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed)).collect()
+    (0..n)
+        .map(|i| (i as u8).wrapping_mul(31).wrapping_add(seed))
+        .collect()
 }
 
 #[test]
@@ -128,7 +136,10 @@ fn cache_skips_rehash_until_file_changes() {
 
     let second = run(r, Some(&mut cache));
     assert_eq!(second.sets.len(), 1);
-    assert_eq!(second.bytes_hashed, 0, "everything should come from the cache");
+    assert_eq!(
+        second.bytes_hashed, 0,
+        "everything should come from the cache"
+    );
     assert!(second.cache_hits >= 4);
 
     // Change `a` (same size, new mtime and content): it must be re-hashed and no

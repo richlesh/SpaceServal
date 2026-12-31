@@ -42,7 +42,10 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Self { min_size: 1, same_filesystem: true }
+        Self {
+            min_size: 1,
+            same_filesystem: true,
+        }
     }
 }
 
@@ -173,7 +176,11 @@ pub fn find_duplicates(
     }
 
     // 4. Partial hash.
-    let mut stage = Stage { cache, cancel, rep: &mut rep };
+    let mut stage = Stage {
+        cache,
+        cancel,
+        rep: &mut rep,
+    };
     let groups = stage.refine(groups, Phase::PartialHash, &mut prog, progress);
     // 5. Full hash.
     let groups = stage.refine(groups, Phase::FullHash, &mut prog, progress);
@@ -193,13 +200,19 @@ pub fn find_duplicates(
             .map(|(p, _)| {
                 let mut paths = vec![p.info.path.clone()];
                 paths.extend(p.extra_paths);
-                Copy { paths, modified: p.info.modified }
+                Copy {
+                    paths,
+                    modified: p.info.modified,
+                }
             })
             .collect();
         rep.sets.push(DuplicateSet { size, hash, copies });
     }
-    rep.sets
-        .sort_by(|a, b| b.wasted_bytes().cmp(&a.wasted_bytes()).then(a.hash.cmp(&b.hash)));
+    rep.sets.sort_by(|a, b| {
+        b.wasted_bytes()
+            .cmp(&a.wasted_bytes())
+            .then(a.hash.cmp(&b.hash))
+    });
     prog.phase = Phase::Done;
     progress(&prog);
     rep
@@ -286,7 +299,10 @@ fn collapse_hardlinks(list: Vec<FileInfo>) -> Vec<Phys> {
             }
             seen.insert(id, out.len());
         }
-        out.push(Phys { info: f, extra_paths: Vec::new() });
+        out.push(Phys {
+            info: f,
+            extra_paths: Vec::new(),
+        });
     }
     // Deterministic order for stable results.
     out.sort_by(|a, b| a.info.path.cmp(&b.info.path));
@@ -364,7 +380,11 @@ impl Stage<'_> {
             .as_ref()
             .and_then(|c| c.get(&info.path, info.size, info.mtime_ns));
         let want_full = phase == Phase::FullHash;
-        let weight = if want_full { info.size } else { info.size.min(2 * PARTIAL_BYTES) };
+        let weight = if want_full {
+            info.size
+        } else {
+            info.size.min(2 * PARTIAL_BYTES)
+        };
         if let Some(c) = &cached {
             let hit = if want_full { c.full } else { c.partial };
             if let Some(d) = hit {
@@ -446,7 +466,10 @@ fn hash_full(
     let mut buf = vec![0u8; CHUNK];
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "cancelled"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Interrupted,
+                "cancelled",
+            ));
         }
         let n = f.read(&mut buf)?;
         if n == 0 {

@@ -65,7 +65,10 @@ impl HashCache {
                 full     BLOB
             ) WITHOUT ROWID;",
         )?;
-        Ok(Self { conn, pending: Vec::new() })
+        Ok(Self {
+            conn,
+            pending: Vec::new(),
+        })
     }
 
     /// Look up `path`; returns hashes only if size and mtime still match.
@@ -86,7 +89,10 @@ impl HashCache {
         if s as u64 != size || m != mtime_ns {
             return None;
         }
-        Some(Cached { partial: p.and_then(to_digest), full: f.and_then(to_digest) })
+        Some(Cached {
+            partial: p.and_then(to_digest),
+            full: f.and_then(to_digest),
+        })
     }
 
     /// Queue a record (merged with any cached hashes of the same size+mtime

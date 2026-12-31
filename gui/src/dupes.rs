@@ -59,7 +59,10 @@ pub fn open(parent: &VolumeWindow, folder: PathBuf) {
     win.set_window_icon(parent.get_window_icon());
     win.set_folder(SharedString::from(folder.display().to_string()));
 
-    let state = Rc::new(RefCell::new(State { folder, ..State::default() }));
+    let state = Rc::new(RefCell::new(State {
+        folder,
+        ..State::default()
+    }));
     wire(&win, &state);
     start(&win, &state);
     let _ = win.show();
@@ -181,7 +184,12 @@ fn start(win: &DuplicatesWindow, state: &Rc<RefCell<State>>) {
         s.cancel = Arc::new(AtomicBool::new(false));
         *s.progress.lock().unwrap() = None;
         *s.report.lock().unwrap() = None;
-        (s.folder.clone(), s.cancel.clone(), s.progress.clone(), s.report.clone())
+        (
+            s.folder.clone(),
+            s.cancel.clone(),
+            s.progress.clone(),
+            s.report.clone(),
+        )
     };
     refresh(win, state);
     win.set_running(true);
@@ -226,11 +234,18 @@ fn poll(win: &DuplicatesWindow, state: &Rc<RefCell<State>>) {
                 rep.cache_hits
             );
             if !rep.skipped.is_empty() {
-                n.push_str(&format!(" {} items could not be read (permissions?).", rep.skipped.len()));
+                n.push_str(&format!(
+                    " {} items could not be read (permissions?).",
+                    rep.skipped.len()
+                ));
             }
             n
         };
-        s.checked = rep.sets.iter().map(|d| vec![false; d.copies.len()]).collect();
+        s.checked = rep
+            .sets
+            .iter()
+            .map(|d| vec![false; d.copies.len()])
+            .collect();
         s.sets = rep.sets;
         drop(s);
         win.set_running(false);
@@ -239,13 +254,32 @@ fn poll(win: &DuplicatesWindow, state: &Rc<RefCell<State>>) {
     }
     let p = state.borrow().progress.lock().unwrap().clone();
     if let Some(p) = p {
-        let cur = p.current.as_deref().map(|c| c.display().to_string()).unwrap_or_default();
+        let cur = p
+            .current
+            .as_deref()
+            .map(|c| c.display().to_string())
+            .unwrap_or_default();
         let (text, frac) = match p.phase {
             Phase::Walking => (format!("Scanning folders… {} files", p.files_seen), -1.0),
             Phase::PartialHash | Phase::FullHash => {
-                let f = if p.bytes_total > 0 { p.bytes_done as f32 / p.bytes_total as f32 } else { -1.0 };
-                let what = if p.phase == Phase::PartialHash { "Comparing file starts" } else { "Checksumming" };
-                (format!("{what}… {} / {}   {cur}", format_bytes(p.bytes_done), format_bytes(p.bytes_total)), f)
+                let f = if p.bytes_total > 0 {
+                    p.bytes_done as f32 / p.bytes_total as f32
+                } else {
+                    -1.0
+                };
+                let what = if p.phase == Phase::PartialHash {
+                    "Comparing file starts"
+                } else {
+                    "Checksumming"
+                };
+                (
+                    format!(
+                        "{what}… {} / {}   {cur}",
+                        format_bytes(p.bytes_done),
+                        format_bytes(p.bytes_total)
+                    ),
+                    f,
+                )
             }
             Phase::Done => (String::new(), 1.0),
         };
@@ -257,12 +291,16 @@ fn poll(win: &DuplicatesWindow, state: &Rc<RefCell<State>>) {
 fn toggle(win: &DuplicatesWindow, state: &Rc<RefCell<State>>, row: usize) {
     {
         let mut s = state.borrow_mut();
-        let Some(Some((si, ci))) = s.index.get(row).copied() else { return };
+        let Some(Some((si, ci))) = s.index.get(row).copied() else {
+            return;
+        };
         let now = !s.checked[si][ci];
         // Never allow marking every copy of a set.
         if now && s.checked[si].iter().enumerate().all(|(i, c)| i == ci || *c) {
             drop(s);
-            win.set_status(SharedString::from("Keep at least one copy of each set: unmark another copy first."));
+            win.set_status(SharedString::from(
+                "Keep at least one copy of each set: unmark another copy first.",
+            ));
             return;
         }
         s.checked[si][ci] = now;
@@ -351,7 +389,9 @@ fn confirm_trash(win: &DuplicatesWindow, state: &Rc<RefCell<State>>) {
 }
 
 fn trash_done(win: &DuplicatesWindow, state: &Rc<RefCell<State>>) {
-    let Some(out) = state.borrow().trash.lock().unwrap().take() else { return };
+    let Some(out) = state.borrow().trash.lock().unwrap().take() else {
+        return;
+    };
     let mut freed = 0u64;
     {
         let mut s = state.borrow_mut();
@@ -370,7 +410,11 @@ fn trash_done(win: &DuplicatesWindow, state: &Rc<RefCell<State>>) {
     }
     win.set_running(false);
     refresh(win, state);
-    let mut text = format!("Moved {} files to the Trash, freeing {}.", out.moved.len(), format_bytes(freed));
+    let mut text = format!(
+        "Moved {} files to the Trash, freeing {}.",
+        out.moved.len(),
+        format_bytes(freed)
+    );
     if !out.failed.is_empty() {
         text.push_str("\n\nCould not move:\n");
         for (p, e) in &out.failed {
@@ -448,14 +492,20 @@ fn row_path(s: &State, row: usize) -> Option<PathBuf> {
 }
 
 fn fmt_time(t: std::time::SystemTime) -> String {
-    chrono::DateTime::<chrono::Local>::from(t).format("%Y-%m-%d %H:%M").to_string()
+    chrono::DateTime::<chrono::Local>::from(t)
+        .format("%Y-%m-%d %H:%M")
+        .to_string()
 }
 
 /// Show `path` selected in the system file manager.
 fn reveal(path: &Path) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open").arg("-R").arg(path).spawn().map(|_| ())
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
     }
     #[cfg(target_os = "windows")]
     {
@@ -481,16 +531,27 @@ mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
     fn copy(path: &str, secs: u64) -> Copy {
-        Copy { paths: vec![PathBuf::from(path)], modified: Some(UNIX_EPOCH + Duration::from_secs(secs)) }
+        Copy {
+            paths: vec![PathBuf::from(path)],
+            modified: Some(UNIX_EPOCH + Duration::from_secs(secs)),
+        }
     }
 
     fn state() -> Rc<RefCell<State>> {
         let set = DuplicateSet {
             size: 10,
             hash: String::new(),
-            copies: vec![copy("/a/long/path/x", 200), copy("/b", 100), copy("/c/mid", 300)],
+            copies: vec![
+                copy("/a/long/path/x", 200),
+                copy("/b", 100),
+                copy("/c/mid", 300),
+            ],
         };
-        Rc::new(RefCell::new(State { checked: vec![vec![false; 3]], sets: vec![set], ..State::default() }))
+        Rc::new(RefCell::new(State {
+            checked: vec![vec![false; 3]],
+            sets: vec![set],
+            ..State::default()
+        }))
     }
 
     #[test]
