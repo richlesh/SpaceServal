@@ -146,6 +146,14 @@ pub fn run() -> Result<(), slint::PlatformError> {
         );
     }
 
+    // The drives window is the app's anchor (About/Settings/License are
+    // overlays inside it). Closing it quits the app, so it can never be left
+    // hidden while volume windows keep the event loop alive.
+    window.window().on_close_requested(|| {
+        let _ = slint::quit_event_loop();
+        slint::CloseRequestResponse::HideWindow
+    });
+
     window.run()
 }
 
